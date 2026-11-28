@@ -14,7 +14,7 @@ class StudentController extends Controller
         return view('student.register');
     }
 
-    // Save Student Registration
+    // Save Student Registration with Optional CV Upload
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -29,12 +29,16 @@ class StudentController extends Controller
             'blood_group' => 'nullable|in:A+,A-,B+,B-,AB+,AB-,O+,O-',
 
             'password' => 'required|string|min:8|confirmed',
-
-            // Recovery PIN
             'recovery_pin' => 'required|digits:6|confirmed',
+
+            // Optional CV Upload (PDF, Maximum 5 MB)
+            'cv' => 'nullable|file|mimes:pdf|max:5120',
         ]);
 
-        $validated['password'] = Hash::make($validated['password']);
+        // Hash Password
+        $validated['password'] = Hash::make(
+            $validated['password']
+        );
 
         // Hash Recovery PIN
         $validated['recovery_pin'] = Hash::make(
@@ -44,12 +48,42 @@ class StudentController extends Controller
         $validated['recovery_pin_attempts'] = 0;
         $validated['recovery_pin_locked_until'] = null;
 
+        // Upload CV to Supabase Storage
+        if ($request->hasFile('cv')) {
+            try {
+                $cvPath = $request->file('cv')->store('cvs', 's3');
+
+                if (!$cvPath) {
+                    return back()
+                        ->withInput()
+                        ->withErrors([
+                            'cv' => 'CV upload failed. Please try again.'
+                        ]);
+                }
+
+                $validated['cv'] = $cvPath;
+
+            } catch (\Throwable $e) {
+                \Log::error(
+                    'Registration CV upload failed: ' . $e->getMessage()
+                );
+
+                return back()
+                    ->withInput()
+                    ->withErrors([
+                        'cv' => 'Unable to upload CV. Please try again.'
+                    ]);
+            }
+        }
+
+        // Create Student
         Student::create($validated);
 
         return redirect()
-            ->route('student.register')
-            ->with('success', 'Registration successful!');
+            ->route('student.login')
+            ->with('success', 'Registration successful! Please login.');
     }
+
 
     // Show Student Profile
     public function profile()
@@ -63,7 +97,52 @@ class StudentController extends Controller
         return view('student.profile', compact('student'));
     }
 
-    // Update Student Profile and CV Only
+
+    // View Student CV from Supabase Storage
+    public function viewCv()
+    {
+        if (!session()->has('student_id')) {
+            return redirect()->route('student.login');
+        }
+
+        $student = Student::findOrFail(session('student_id'));
+
+        if (!$student->cv) {
+            return redirect()
+                ->route('student.profile')
+                ->with('error', 'CV not found.');
+        }
+
+        try {
+            $disk = Storage::disk('s3');
+
+            if (!$disk->exists($student->cv)) {
+                return redirect()
+                    ->route('student.profile')
+                    ->with('error', 'CV file not found in Supabase Storage.');
+            }
+
+            return $disk->response(
+                $student->cv,
+                basename($student->cv),
+                [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'inline; filename="' .
+                        basename($student->cv) . '"'
+                ]
+            );
+
+        } catch (\Throwable $e) {
+            \Log::error('Student CV view failed: ' . $e->getMessage());
+
+            return redirect()
+                ->route('student.profile')
+                ->with('error', 'Unable to open CV. Please try again.');
+        }
+    }
+
+
+    // Update Student Profile and Upload CV to Supabase
     public function updateProfile(Request $request)
     {
         if (!session()->has('student_id')) {
@@ -92,6 +171,23 @@ class StudentController extends Controller
             'cv' => 'nullable|file|mimes:pdf|max:5120',
         ]);
 
+        // Upload new CV to Supabase first
+        $oldCv = $student->cv;
+        $newCvPath = null;
+
+        if ($request->hasFile('cv')) {
+            $newCvPath = $request->file('cv')->store('cvs', 's3');
+
+            if (!$newCvPath) {
+                return back()
+                    ->withInput()
+                    ->withErrors([
+                        'cv' => 'CV upload failed. Please try again.'
+                    ]);
+            }
+        }
+
+        // Update student information
         $student->update([
             'name' => $validated['name'],
             'email' => $validated['email'],
@@ -104,23 +200,25 @@ class StudentController extends Controller
             'blood_group' => $validated['blood_group'] ?? null,
         ]);
 
-        // Upload New CV
-        if ($request->hasFile('cv')) {
-
-            if ($student->cv && Storage::disk('public')->exists($student->cv)) {
-                Storage::disk('public')->delete($student->cv);
-            }
-
-            $cvPath = $request->file('cv')->store('cvs', 'public');
-
-            $student->cv = $cvPath;
+        // Save new CV path
+        if ($newCvPath) {
+            $student->cv = $newCvPath;
             $student->save();
+
+            // Delete old CV from Supabase
+            if ($oldCv) {
+                Storage::disk('s3')->delete($oldCv);
+
+                // Also clean up an older CV stored locally
+                Storage::disk('public')->delete($oldCv);
+            }
         }
 
         return redirect()
             ->route('student.profile')
             ->with('success', 'Student profile updated successfully!');
     }
+
 
     // Update Student Password Separately
     public function updatePassword(Request $request)

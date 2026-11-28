@@ -13,7 +13,10 @@ use Illuminate\Validation\Rule;
 
 class AdminController extends Controller
 {
-    // Admin Dashboard
+    // ==========================================
+    // ADMIN DASHBOARD
+    // ==========================================
+
     public function dashboard()
     {
         if (!session()->has('admin_id')) {
@@ -46,7 +49,10 @@ class AdminController extends Controller
         ));
     }
 
-    // Update Admin Information
+    // ==========================================
+    // UPDATE ADMIN INFORMATION
+    // ==========================================
+
     public function updateInformation(Request $request)
     {
         if (!session()->has('admin_id')) {
@@ -70,6 +76,7 @@ class AdminController extends Controller
         ]);
 
         if ($request->filled('new_password')) {
+
             if (
                 !$request->filled('current_password') ||
                 !Hash::check($request->current_password, $admin->password)
@@ -91,10 +98,16 @@ class AdminController extends Controller
 
         $admin->save();
 
-        return back()->with('success', 'Admin information updated successfully!');
+        return back()->with(
+            'success',
+            'Admin information updated successfully!'
+        );
     }
 
-    // View All Applications
+    // ==========================================
+    // VIEW ALL APPLICATIONS
+    // ==========================================
+
     public function applications()
     {
         if (!session()->has('admin_id')) {
@@ -108,7 +121,11 @@ class AdminController extends Controller
         return view('admin.applications', compact('applications'));
     }
 
-    // Admin Can Only View Student CV
+    // ==========================================
+    // ADMIN CAN ONLY VIEW STUDENT CV
+    // CV STORED IN SUPABASE PRIVATE STORAGE
+    // ==========================================
+
     public function viewCv($id)
     {
         if (!session()->has('admin_id')) {
@@ -124,20 +141,38 @@ class AdminController extends Controller
             abort(404, 'CV not found.');
         }
 
-        if (!Storage::disk('public')->exists($student->cv)) {
-            abort(404, 'CV file not found.');
+        $disk = Storage::disk('s3');
+
+        if (!$disk->exists($student->cv)) {
+            abort(404, 'CV file not found in storage.');
         }
 
-        return response()->file(
-            Storage::disk('public')->path($student->cv),
-            [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'inline; filename="Student-CV.pdf"',
-            ]
-        );
+        $stream = $disk->readStream($student->cv);
+
+        if ($stream === false) {
+            abort(404, 'Unable to read CV file.');
+        }
+
+        return response()->stream(function () use ($stream) {
+
+            fpassthru($stream);
+
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+
+        }, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Student-CV.pdf"',
+            'Cache-Control' => 'private, no-store, no-cache, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
-    // Update Application Status
+    // ==========================================
+    // UPDATE APPLICATION STATUS
+    // ==========================================
+
     public function updateApplicationStatus($id, $status)
     {
         if (!session()->has('admin_id')) {
@@ -154,10 +189,16 @@ class AdminController extends Controller
             'status' => $status
         ]);
 
-        return back()->with('success', 'Application status updated!');
+        return back()->with(
+            'success',
+            'Application status updated!'
+        );
     }
 
-    // View All Students
+    // ==========================================
+    // VIEW ALL STUDENTS
+    // ==========================================
+
     public function students()
     {
         if (!session()->has('admin_id')) {
@@ -169,7 +210,10 @@ class AdminController extends Controller
         return view('admin.students', compact('students'));
     }
 
-    // Delete Student
+    // ==========================================
+    // DELETE STUDENT
+    // ==========================================
+
     public function destroyStudent($id)
     {
         if (!session()->has('admin_id')) {
@@ -185,7 +229,10 @@ class AdminController extends Controller
             ->with('success', 'Student deleted successfully!');
     }
 
-    // View All Complaints
+    // ==========================================
+    // VIEW ALL COMPLAINTS
+    // ==========================================
+
     public function complaints()
     {
         if (!session()->has('admin_id')) {
@@ -197,7 +244,10 @@ class AdminController extends Controller
         return view('admin.complaints', compact('complaints'));
     }
 
-    // Update Complaint Status and Admin Response
+    // ==========================================
+    // UPDATE COMPLAINT STATUS AND ADMIN RESPONSE
+    // ==========================================
+
     public function updateComplaint(Request $request, $id)
     {
         if (!session()->has('admin_id')) {

@@ -5,7 +5,6 @@ use App\Models\Company;
 use App\Models\JobApplication;
 use App\Models\Message;
 use Illuminate\Support\Facades\Storage;
-use App\Models\VivaInvitation;
 
 class CompanyApplicationController extends Controller
 {
@@ -32,7 +31,6 @@ class CompanyApplicationController extends Controller
         }
 
         $messages = [
-
             'Shortlisted' =>
                 'Congratulations! You have been shortlisted for this position.',
 
@@ -41,19 +39,14 @@ class CompanyApplicationController extends Controller
 
             'Hired' =>
                 'Congratulations on Your Selection! We are pleased to inform you that you have been selected for this position at our company. We warmly welcome you to our team. You are requested to join our company on the 1st of next month. We look forward to working with you and wish you great success in your new role.',
-
         ];
 
         if (!isset($messages[$status])) {
             return;
         }
 
-        $messageText = $messages[$status];
+        $messageText = "Job Position: {$job->job_title}\n\n" . $messages[$status];
 
-        // Add job title to the message
-        $messageText = "Job Position: {$job->job_title}\n\n" . $messageText;
-
-        // Save automatic company message
         Message::create([
             'job_application_id' => $application->id,
             'student_id' => $student->id,
@@ -92,7 +85,7 @@ class CompanyApplicationController extends Controller
     }
 
     // ==========================================
-    // VIEW APPLICANT CV
+    // VIEW APPLICANT CV FROM SUPABASE
     // ==========================================
 
     public function viewCv($id)
@@ -103,6 +96,7 @@ class CompanyApplicationController extends Controller
             return $company;
         }
 
+        // Only applications for this company's jobs
         $application = JobApplication::with('student')
             ->whereHas('job', function ($query) use ($company) {
                 $query->where('company_id', $company->id);
@@ -115,21 +109,34 @@ class CompanyApplicationController extends Controller
             abort(404, 'CV not found.');
         }
 
-        if (!Storage::disk('public')->exists($student->cv)) {
-            abort(404, 'CV file not found.');
+        $disk = Storage::disk('s3');
+
+        if (!$disk->exists($student->cv)) {
+            abort(404, 'CV file not found in storage.');
         }
 
-        return response()->file(
-            Storage::disk('public')->path($student->cv),
-            [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'inline; filename="Student-CV.pdf"',
-            ]
-        );
+        $stream = $disk->readStream($student->cv);
+
+        if ($stream === false) {
+            abort(404, 'Unable to read CV file.');
+        }
+
+        return response()->stream(function () use ($stream) {
+            fpassthru($stream);
+
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="Student-CV.pdf"',
+            'Cache-Control' => 'private, no-store, no-cache, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     // ==========================================
-    // DOWNLOAD APPLICANT CV
+    // DOWNLOAD APPLICANT CV FROM SUPABASE
     // ==========================================
 
     public function downloadCv($id)
@@ -140,6 +147,7 @@ class CompanyApplicationController extends Controller
             return $company;
         }
 
+        // Only applications for this company's jobs
         $application = JobApplication::with('student')
             ->whereHas('job', function ($query) use ($company) {
                 $query->where('company_id', $company->id);
@@ -152,13 +160,20 @@ class CompanyApplicationController extends Controller
             abort(404, 'CV not found.');
         }
 
-        if (!Storage::disk('public')->exists($student->cv)) {
-            abort(404, 'CV file not found.');
+        $disk = Storage::disk('s3');
+
+        if (!$disk->exists($student->cv)) {
+            abort(404, 'CV file not found in storage.');
         }
 
-        return Storage::disk('public')->download(
+        return $disk->download(
             $student->cv,
-            'Student-CV.pdf'
+            'Student-CV.pdf',
+            [
+                'Content-Type' => 'application/pdf',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]
         );
     }
 
@@ -187,20 +202,14 @@ class CompanyApplicationController extends Controller
             })
             ->findOrFail($id);
 
-        // Previous status
         $oldStatus = $application->status;
-
-        // New status
         $newStatus = $request->status;
 
-        // Update status only if changed
         if ($oldStatus !== $newStatus) {
-
             $application->update([
                 'status' => $newStatus,
             ]);
 
-            // Send automatic message for selected statuses
             $this->sendAutomaticMessage(
                 $application,
                 $company,

@@ -37,7 +37,10 @@
                         </div>
                     @endif
 
-                    <form action="{{ route('student.register.store') }}" method="POST">
+                    <form action="{{ route('student.register.store') }}"
+                          method="POST"
+                          enctype="multipart/form-data">
+
                         @csrf
 
                         <input type="text" name="name" class="form-control mb-3"
@@ -59,26 +62,46 @@
                                placeholder="Student ID" value="{{ old('student_id') }}">
 
                         <input type="number" name="age" class="form-control mb-3"
-                               placeholder="Age" min="13" max="100" value="{{ old('age') }}">
+                               placeholder="Age" min="13" max="100"
+                               value="{{ old('age') }}">
 
                         <select name="gender" class="form-select mb-3">
                             <option value="">Select Gender</option>
-                            <option value="Male">Male</option>
-                            <option value="Female">Female</option>
-                            <option value="Other">Other</option>
+                            <option value="Male" {{ old('gender') == 'Male' ? 'selected' : '' }}>Male</option>
+                            <option value="Female" {{ old('gender') == 'Female' ? 'selected' : '' }}>Female</option>
+                            <option value="Other" {{ old('gender') == 'Other' ? 'selected' : '' }}>Other</option>
                         </select>
 
                         <select name="blood_group" class="form-select mb-3">
                             <option value="">Select Blood Group</option>
-                            <option>A+</option>
-                            <option>A-</option>
-                            <option>B+</option>
-                            <option>B-</option>
-                            <option>AB+</option>
-                            <option>AB-</option>
-                            <option>O+</option>
-                            <option>O-</option>
+                            @foreach(['A+','A-','B+','B-','AB+','AB-','O+','O-'] as $group)
+                                <option value="{{ $group }}"
+                                    {{ old('blood_group') == $group ? 'selected' : '' }}>
+                                    {{ $group }}
+                                </option>
+                            @endforeach
                         </select>
+
+                        <hr>
+
+                        <!-- CV Upload Section -->
+                        <h5 class="text-primary mb-3">Upload Your CV</h5>
+
+                        <label for="cv" class="form-label">
+                            CV (PDF only, Maximum 5 MB)
+                        </label>
+
+                        <input
+                            type="file"
+                            name="cv"
+                            id="cv"
+                            class="form-control mb-2"
+                            accept=".pdf,application/pdf"
+                        >
+
+                        <small class="text-muted d-block mb-3">
+                            CV upload is optional. You can upload it later from your profile.
+                        </small>
 
                         <hr>
 

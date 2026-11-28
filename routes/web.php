@@ -103,6 +103,10 @@ Route::post('/student/recovery-pin', [
 Route::get('/student/profile', [StudentController::class, 'profile'])
     ->name('student.profile');
 
+// Student CV View
+Route::get('/student/cv/view', [StudentController::class, 'viewCv'])
+    ->name('student.cv.view');
+
 Route::put('/student/profile', [StudentController::class, 'updateProfile'])
     ->name('student.profile.update');
 

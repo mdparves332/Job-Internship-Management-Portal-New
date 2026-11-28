@@ -1,10 +1,10 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Student Dashboard</title>
+
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 
@@ -29,6 +29,12 @@
         </div>
     @endif
 
+    @if(session('error'))
+        <div class="alert alert-danger">
+            {{ session('error') }}
+        </div>
+    @endif
+
     @if($errors->any())
         <div class="alert alert-danger">
             @foreach($errors->all() as $error)
@@ -40,37 +46,88 @@
     <div class="card shadow">
         <div class="card-body p-4">
 
-            <h2>Welcome, {{ $student->name }}!</h2>
-            <p class="text-muted">Welcome to your Student Dashboard.</p>
+            {{-- STUDENT PROFILE HEADER --}}
+
+            <div class="d-flex flex-column flex-md-row align-items-center gap-3 mb-4">
+
+                @if($student->profile_picture)
+
+                    <img
+                        src="{{ \Illuminate\Support\Facades\Storage::disk('s3')->temporaryUrl($student->profile_picture, now()->addMinutes(30)) }}"
+                        alt="Student Profile Picture"
+                        class="rounded-circle border shadow"
+                        width="100"
+                        height="100"
+                        style="object-fit: cover;"
+                    >
+
+                @else
+
+                    <div
+                        class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center shadow"
+                        style="width:100px; height:100px; font-size:35px;"
+                    >
+                        {{ strtoupper(substr($student->name, 0, 1)) }}
+                    </div>
+
+                @endif
+
+                <div class="text-center text-md-start">
+                    <h2 class="mb-1">Welcome, {{ $student->name }}!</h2>
+
+                    <p class="text-muted mb-2">
+                        Welcome to your Student Dashboard.
+                    </p>
+
+                    <a href="{{ route('student.profile') }}"
+                       class="btn btn-outline-primary btn-sm">
+                        View My Profile
+                    </a>
+                </div>
+
+            </div>
 
             <hr>
 
-            <!-- Profile Picture -->
+            {{-- PROFILE PICTURE UPLOAD --}}
+
             <div class="text-center mb-4">
 
                 <h5 class="mb-3">My Profile Picture</h5>
 
                 @if($student->profile_picture)
+
                     <img
-                        src="{{ asset('storage/' . $student->profile_picture) }}"
+                        src="{{ \Illuminate\Support\Facades\Storage::disk('s3')->temporaryUrl($student->profile_picture, now()->addMinutes(30)) }}"
                         alt="Profile Picture"
                         class="rounded-circle border shadow mb-3"
                         width="150"
                         height="150"
-                        style="object-fit: cover;">
+                        style="object-fit: cover;"
+                    >
+
                 @else
-                    <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center mx-auto mb-3"
-                         style="width:150px; height:150px; font-size:45px;">
+
+                    <div
+                        class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center mx-auto mb-3"
+                        style="width:150px; height:150px; font-size:45px;"
+                    >
                         {{ strtoupper(substr($student->name, 0, 1)) }}
                     </div>
-                    <p class="text-muted">No profile picture uploaded yet.</p>
+
+                    <p class="text-muted">
+                        No profile picture uploaded yet.
+                    </p>
+
                 @endif
 
-                <form action="{{ route('student.profile.photo') }}"
-                      method="POST"
-                      enctype="multipart/form-data"
-                      class="mx-auto"
-                      style="max-width:400px;">
+                <form
+                    action="{{ route('student.profile.photo') }}"
+                    method="POST"
+                    enctype="multipart/form-data"
+                    class="mx-auto"
+                    style="max-width:400px;"
+                >
 
                     @csrf
 
@@ -78,12 +135,14 @@
                         type="file"
                         name="profile_picture"
                         class="form-control mb-3"
-                        accept="image/jpeg,image/png,image/webp"
-                        required>
+                        accept=".jpg,.jpeg,.png,.webp"
+                        required
+                    >
 
                     <button type="submit" class="btn btn-primary">
                         Upload Profile Picture
                     </button>
+
                 </form>
 
                 <small class="text-muted d-block mt-2">
@@ -99,7 +158,8 @@
 
             <div class="row g-3 mt-2">
 
-                <!-- Find Jobs -->
+                {{-- Find Jobs --}}
+
                 <div class="col-md-6 col-lg-3">
                     <div class="card bg-primary text-white h-100">
                         <div class="card-body">
@@ -114,7 +174,8 @@
                     </div>
                 </div>
 
-                <!-- Find Internships -->
+                {{-- Find Internships --}}
+
                 <div class="col-md-6 col-lg-3">
                     <div class="card bg-success text-white h-100">
                         <div class="card-body">
@@ -129,7 +190,8 @@
                     </div>
                 </div>
 
-                <!-- My Profile -->
+                {{-- My Profile --}}
+
                 <div class="col-md-6 col-lg-3">
                     <div class="card bg-info text-white h-100">
                         <div class="card-body">
@@ -144,7 +206,8 @@
                     </div>
                 </div>
 
-                <!-- My Applications -->
+                {{-- My Applications --}}
+
                 <div class="col-md-6 col-lg-3">
                     <div class="card bg-dark text-white h-100">
                         <div class="card-body">
@@ -159,7 +222,8 @@
                     </div>
                 </div>
 
-                <!-- My Viva Invitations -->
+                {{-- My Viva Invitations --}}
+
                 <div class="col-md-6 col-lg-3">
                     <div class="card bg-success text-white h-100">
                         <div class="card-body">
@@ -174,7 +238,8 @@
                     </div>
                 </div>
 
-                <!-- Messages -->
+                {{-- Messages --}}
+
                 <div class="col-md-6 col-lg-3">
                     <div class="card bg-warning text-dark h-100">
                         <div class="card-body">
@@ -189,7 +254,8 @@
                     </div>
                 </div>
 
-                <!-- Report a Company -->
+                {{-- Report a Company --}}
+
                 <div class="col-md-6 col-lg-3">
                     <div class="card bg-danger text-white h-100">
                         <div class="card-body">
@@ -204,7 +270,8 @@
                     </div>
                 </div>
 
-                <!-- My Complaints -->
+                {{-- My Complaints --}}
+
                 <div class="col-md-6 col-lg-3">
                     <div class="card bg-secondary text-white h-100">
                         <div class="card-body">
@@ -219,7 +286,8 @@
                     </div>
                 </div>
 
-                <!-- Admin Messages & Warnings -->
+                {{-- Admin Messages & Warnings --}}
+
                 <div class="col-md-6 col-lg-3">
                     <div class="card bg-danger text-white h-100">
                         <div class="card-body">
@@ -234,7 +302,8 @@
                     </div>
                 </div>
 
-                <!-- Manage Recovery PIN -->
+                {{-- Manage Recovery PIN --}}
+
                 <div class="col-md-6 col-lg-3">
                     <div class="card bg-warning text-dark h-100">
                         <div class="card-body">
@@ -253,6 +322,7 @@
 
         </div>
     </div>
+
 </div>
 
 </body>
